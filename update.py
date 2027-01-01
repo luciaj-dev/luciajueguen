@@ -1,11 +1,11 @@
-"""Reads Lucia's Substack feed and writes her posts into index.html. Runs daily on GitHub."""
+"""Reads Lucia's Substack feed and writes her essays into index.html. Runs daily on GitHub."""
 import html, re, sys, urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
 FEED = "https://luciajueguen.substack.com/feed"
-COLORS = ["copper", "sage", "cream", "burg", "copper"]
-HEIGHTS = [100, 94, 78, 90, 86]
+# Descriptions written for the website. Essays not listed here use their Substack subtitle.
+OWN = {"/p/life-after-100-hours-of-sales": "I'm an introvert who had never sold anything. Then I spent 100 hours selling. This is what business school left out."}
 
 def load(src):
     if src.startswith("http"):
@@ -18,8 +18,9 @@ def posts(xml):
     for it in ET.fromstring(xml).iter("item"):
         g = lambda t: (it.findtext(t) or "").strip()
         if g("title") and g("link").startswith("https://"):
-            out.append((parsedate_to_datetime(g("pubDate")), g("title"), g("description"), g("link")))
-    return sorted(out, reverse=True)
+            about = next((v for k, v in OWN.items() if g("link").split("?")[0].endswith(k)), g("description"))
+            out.append((parsedate_to_datetime(g("pubDate")), g("title"), about, g("link")))
+    return sorted(out, key=lambda p: p[0], reverse=True)
 
 def fill(page, name, new):
     page, n = re.subn(rf"(<!-- {name}: start -->).*?(<!-- {name}: end -->)", lambda m: f"{m[1]}\n{new}\n{m[2]}", page, flags=re.S)
@@ -30,14 +31,13 @@ def main(src):
     P = posts(load(src))
     if not P:
         sys.exit("No posts found in the feed")
-    e = html.escape
+    e = lambda t: html.escape(t, quote=True)
     page = open("index.html", encoding="utf-8").read()
-    page = fill(page, "newest Substack post", f'<button class="essay" data-o="writing"><span class="t">{e(P[0][1])}</span><span class="more">Read my Substack</span></button>')
-    spines = [f'<button data-o="writing" style="--h:{HEIGHTS[i]}%;--c:var(--{COLORS[i]})"><span>{e(p[1])}</span></button>' for i, p in enumerate(P[:5])]
-    spines += [f'<i style="--h:{HEIGHTS[i]}%;--c:var(--{COLORS[i]})"></i>' for i in range(len(spines), 5)]
-    page = fill(page, "books", "".join(spines))
-    page = fill(page, "all Substack posts", "\n".join(
-        f'<h3>{e(t)}</h3><p>{e(d)} {when:%B} {when.day}, {when.year}.</p><p><a class="b" href="{e(u)}">Read it</a></p>' for when, t, d, u in P))
+    when, title, about, link = P[0]
+    page = fill(page, "newest title", f'<a class="bk" href="#writing">{e(title)}</a>')
+    page = fill(page, "newest essay", f'<h3>{e(title)}</h3><p>{e(about)}</p><p>{when:%B} {when.day}, {when.year}</p><a class="btn main" href="{e(link)}">Read the essay</a>')
+    old = "".join(f'<a href="{e(u)}">{e(t)}</a>' for _, t, _, u in P[1:6])
+    page = fill(page, "older essays", f'<div class="old"><h3>Earlier essays</h3>{old}</div>' if old else "")
     open("index.html", "w", encoding="utf-8").write(page)
     print(len(P), "posts")
 
