@@ -27,8 +27,9 @@ jobs:
         run: |
           mkdir -p _site/img
           cp index.html robots.txt sitemap.xml favicon.svg _site/
-          cp bar.jpg books.jpg figure.png garden.jpg lucia.jpg room.jpg tower.jpg _site/img/
+          for f in $(grep -oE 'img/[A-Za-z0-9._-]+' index.html | sort -u); do cp "${f#img/}" _site/img/; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
       - id: deploy
         uses: actions/deploy-pages@v4
+
